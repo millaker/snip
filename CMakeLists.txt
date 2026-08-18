@@ -29,18 +29,6 @@ CPMAddPackage(
   GIT_TAG v3.1
 )
 
-CPMAddPackage(
-  NAME stb
-  GITHUB_REPOSITORY nothings/stb
-  GIT_TAG master
-  DOWNLOAD_ONLY YES
-)
-
-if(stb_ADDED)
-  add_library(stb INTERFACE)
-  target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
-endif()
-
 find_library(LIB_COCOA Cocoa REQUIRED)
 find_library(LIB_COREGRAPHICS CoreGraphics REQUIRED)
 find_library(LIB_CARBON Carbon REQUIRED)
@@ -68,7 +56,6 @@ target_link_libraries(
   PRIVATE
     fmt::fmt
     argparse::argparse
-    stb
     ${LIB_COCOA}
     ${LIB_COREGRAPHICS}
     ${LIB_CARBON}

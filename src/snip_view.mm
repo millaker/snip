@@ -51,10 +51,10 @@
               backgroundImage:(CGImageRef)bgImage {
   self = [super initWithFrame:frameRect];
   if (self) {
+    NSAssert(bgImage != nullptr,
+             @"SnipView must be initialized with a valid background image");
     self.wantsLayer = YES;
-    if (bgImage) {
-      _backgroundImage = CGImageRetain(bgImage);
-    }
+    _backgroundImage = CGImageRetain(bgImage);
     _isDragging = NO;
     _startPoint = NSZeroPoint;
     _currentPoint = NSZeroPoint;
@@ -66,10 +66,8 @@
 }
 
 - (void)dealloc {
-  if (_backgroundImage) {
-    CGImageRelease(_backgroundImage);
-    _backgroundImage = nullptr;
-  }
+  CGImageRelease(_backgroundImage);
+  _backgroundImage = nullptr;
 }
 
 - (BOOL)acceptsFirstResponder {
@@ -109,8 +107,7 @@
   _selectionRect = NSIntersectionRect(NSMakeRect(x, y, w, h), self.bounds);
   _isDragging = NO;
 
-  if (_backgroundImage && _selectionRect.size.width > 2 &&
-      _selectionRect.size.height > 2) {
+  if (_selectionRect.size.width > 2 && _selectionRect.size.height > 2) {
     size_t imgWidth = CGImageGetWidth(_backgroundImage);
     size_t imgHeight = CGImageGetHeight(_backgroundImage);
     CGFloat viewWidth = self.bounds.size.width;
@@ -159,9 +156,7 @@
   CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
   CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
 
-  if (_backgroundImage) {
-    CGContextDrawImage(ctx, NSRectToCGRect(self.bounds), _backgroundImage);
-  }
+  CGContextDrawImage(ctx, NSRectToCGRect(self.bounds), _backgroundImage);
 
   if (_isDragging && _selectionRect.size.width > 0 &&
       _selectionRect.size.height > 0) {
@@ -178,14 +173,10 @@
     [borderPath setLineWidth:1.5];
     [borderPath stroke];
 
-    CGFloat scaleX = _backgroundImage
-                         ? ((CGFloat)CGImageGetWidth(_backgroundImage) /
-                            self.bounds.size.width)
-                         : 1.0;
-    CGFloat scaleY = _backgroundImage
-                         ? ((CGFloat)CGImageGetHeight(_backgroundImage) /
-                            self.bounds.size.height)
-                         : 1.0;
+    CGFloat scaleX =
+        (CGFloat)CGImageGetWidth(_backgroundImage) / self.bounds.size.width;
+    CGFloat scaleY =
+        (CGFloat)CGImageGetHeight(_backgroundImage) / self.bounds.size.height;
     int pxW = (int)round(_selectionRect.size.width * scaleX);
     int pxH = (int)round(_selectionRect.size.height * scaleY);
 
