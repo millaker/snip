@@ -1,0 +1,30 @@
+---
+BasedOnStyle: Google
+Standard: Latest
+
+# Column limit
+ColumnLimit: 80
+
+# Indentation settings
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+
+# Objective-C / Block formatting
+ObjCBlockIndentWidth: 2
+ObjCBreakBeforeNestedBlockParam: false
+ObjCSpaceAfterProperty: false
+ObjCSpaceBeforeProtocolList: true
+
+# Alignment and wrapping
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: false
+AlignOperands: Align
+BinPackArguments: true
+BinPackParameters: true
+BreakBeforeBinaryOperators: None
+AllowShortBlocksOnASingleLine: Empty
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortLambdasOnASingleLine: All
+SortIncludes: CaseSensitive
+...
