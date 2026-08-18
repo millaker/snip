@@ -1,33 +1,58 @@
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
 #include <fmt/core.h>
 
-#include "screen_capture.hh"
+#include "snip_view.hh"
 
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "stb_image_write.h"
+static bool SaveCGImageToPNG(CGImageRef image, const char* filePath) {
+  if (!image || !filePath) return false;
+
+  CFStringRef pathStr = CFStringCreateWithCString(kCFAllocatorDefault, filePath,
+                                                  kCFStringEncodingUTF8);
+  if (!pathStr) return false;
+
+  CFURLRef url = CFURLCreateWithFileSystemPath(kCFAllocatorDefault, pathStr,
+                                               kCFURLPOSIXPathStyle, false);
+  CFRelease(pathStr);
+  if (!url) return false;
+
+  CGImageDestinationRef destination =
+      CGImageDestinationCreateWithURL(url, CFSTR("public.png"), 1, nullptr);
+  CFRelease(url);
+  if (!destination) return false;
+
+  CGImageDestinationAddImage(destination, image, nullptr);
+  bool success = CGImageDestinationFinalize(destination);
+  CFRelease(destination);
+  return success;
+}
 
 int main() {
-  const char *outputPath = "screenshot.png";
+  const char* outputPath = "screenshot.png";
 
-  fmt::print("Capturing full screen...\n");
-  CapturedFrame frame = CaptureFullScreen();
+  fmt::print(
+      "Starting snip session... Drag a rectangle with mouse (ESC to "
+      "cancel).\n");
+  CGImageRef cropped = SnipScreen();
 
-  if (!frame.isValid || frame.pixels.empty()) {
-    fmt::print(stderr, "Failed to capture screen frame.\n");
+  if (!cropped) {
+    fmt::print("Snip cancelled or failed.\n");
     return 1;
   }
 
-  fmt::print("Captured frame: {}x{}, bytesPerRow: {}, size: {} bytes\n",
-             frame.width, frame.height, frame.bytesPerRow, frame.pixels.size());
+  size_t width = CGImageGetWidth(cropped);
+  size_t height = CGImageGetHeight(cropped);
+  fmt::print("Cropped image: {}x{}\n", width, height);
 
-  int success = stbi_write_png(
-      outputPath, static_cast<int>(frame.width), static_cast<int>(frame.height),
-      4, frame.pixels.data(), static_cast<int>(frame.bytesPerRow));
+  bool success = SaveCGImageToPNG(cropped, outputPath);
+  CGImageRelease(cropped);
 
   if (!success) {
     fmt::print(stderr, "Failed to write PNG image to {}\n", outputPath);
     return 1;
   }
 
-  fmt::print("Successfully saved screenshot to {}\n", outputPath);
+  fmt::print("Successfully saved cropped screenshot to {}\n", outputPath);
   return 0;
 }

@@ -51,6 +51,7 @@ add_executable(
   snip
   src/main.cc
   src/screen_capture.mm
+  src/snip_view.mm
 )
 
 target_compile_options(

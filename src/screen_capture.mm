@@ -1,10 +1,11 @@
 #import "screen_capture.hh"
+#import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <dispatch/dispatch.h>
 
-CapturedFrame CaptureFullScreen() {
-  __block CapturedFrame frame;
+CGImageRef CaptureFullScreen() {
+  __block CGImageRef capturedImage = nullptr;
   dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
 
   auto screenshotHandler = ^(CGImageRef image, NSError *imgError) {
@@ -14,35 +15,9 @@ CapturedFrame CaptureFullScreen() {
       dispatch_semaphore_signal(semaphore);
       return;
     }
-    if (!image) {
-      dispatch_semaphore_signal(semaphore);
-      return;
+    if (image) {
+      capturedImage = CGImageRetain(image);
     }
-
-    size_t width = CGImageGetWidth(image);
-    size_t height = CGImageGetHeight(image);
-    size_t bytesPerRow = width * 4;
-
-    frame.width = width;
-    frame.height = height;
-    frame.bytesPerRow = bytesPerRow;
-    frame.pixels.resize(bytesPerRow * height);
-
-    CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGBitmapInfo bitmapInfo =
-        static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedLast) |
-        static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Big);
-    CGContextRef context =
-        CGBitmapContextCreate(frame.pixels.data(), width, height, 8,
-                              bytesPerRow, colorSpace, bitmapInfo);
-    CGColorSpaceRelease(colorSpace);
-
-    if (context) {
-      CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
-      CGContextRelease(context);
-      frame.isValid = true;
-    }
-
     dispatch_semaphore_signal(semaphore);
   };
 
@@ -64,11 +39,29 @@ CapturedFrame CaptureFullScreen() {
                                                       excludingWindows:@[]];
 
     SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
-    config.width = display.width;
-    config.height = display.height;
+
+    CGFloat scaleFactor = 1.0;
+    for (NSScreen *screen in [NSScreen screens]) {
+      NSNumber *screenNum = screen.deviceDescription[@"NSScreenNumber"];
+      if (screenNum && screenNum.unsignedIntValue == display.displayID) {
+        scaleFactor = screen.backingScaleFactor;
+        break;
+      }
+    }
+    if (scaleFactor <= 1.0 && [NSScreen mainScreen]) {
+      scaleFactor = [NSScreen mainScreen].backingScaleFactor;
+    }
+    if (scaleFactor <= 0.0) {
+      scaleFactor = 2.0;
+    }
+
+    config.width = (size_t)round(display.width * scaleFactor);
+    config.height = (size_t)round(display.height * scaleFactor);
+    config.captureResolution = SCCaptureResolutionBest;
+    config.scalesToFit = NO;
     config.pixelFormat = kCVPixelFormatType_32BGRA;
-    config.colorSpaceName = kCGColorSpaceSRGB;
-    config.showsCursor = YES;
+    config.colorSpaceName = kCGColorSpaceDisplayP3;
+    config.showsCursor = NO;
 
     if (@available(macOS 14.0, *)) {
       [SCScreenshotManager captureImageWithFilter:filter configuration:config
@@ -80,11 +73,8 @@ CapturedFrame CaptureFullScreen() {
   };
 
   [SCShareableContent
-      getShareableContentExcludingDesktopWindows:YES
-                             onScreenWindowsOnly:YES
-                               completionHandler:shareableHandler];
+      getShareableContentWithCompletionHandler:shareableHandler];
 
-  // Wait until capture completes
   dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
-  return frame;
+  return capturedImage;
 }
