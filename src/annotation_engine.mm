@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#import "preferences.hh"
 
 static std::string GenerateScreenshotFilename() {
   auto now = std::chrono::system_clock::now();
@@ -707,6 +708,7 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
       [[AnnotationWindow alloc] initWithContentRect:winRect styleMask:styleMask
                                             backing:NSBackingStoreBuffered
                                               defer:NO];
+  [window setReleasedWhenClosed:NO];
   window.minSize = NSMakeSize(480.0, 360.0);
   [window center];
   window.title = @"";
@@ -770,6 +772,7 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
+  (void)notification;
   _sessionFinished = YES;
 }
 
@@ -818,10 +821,13 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
   if (finalImage) {
     std::string filename = GenerateScreenshotFilename();
     NSString *fileNameNS = [NSString stringWithUTF8String:filename.c_str()];
-    NSString *currentPath =
-        [[NSFileManager defaultManager] currentDirectoryPath];
-    NSString *fullPath =
-        [currentPath stringByAppendingPathComponent:fileNameNS];
+    NSString *saveDir =
+        [PreferencesManager sharedManager].resolvedSaveDirectory;
+    [[NSFileManager defaultManager] createDirectoryAtPath:saveDir
+                              withIntermediateDirectories:YES
+                                               attributes:nil
+                                                    error:nil];
+    NSString *fullPath = [saveDir stringByAppendingPathComponent:fileNameNS];
     NSURL *fileURL = [NSURL fileURLWithPath:fullPath];
 
     CGImageDestinationRef dest = CGImageDestinationCreateWithURL(
@@ -861,6 +867,7 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
     [pb writeObjects:@[ nsImage ]];
 
     CGImageRelease(finalImage);
+    fmt::print("Copied annotated screenshot to clipboard\n");
   }
   _sessionFinished = YES;
 }
@@ -1012,7 +1019,18 @@ void AnnotateImage(CGImageRef image) {
       }
     }
 
-    [controller.window orderOut:nil];
-    [controller.window close];
+    while (NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
+                                               untilDate:[NSDate distantPast]
+                                                  inMode:NSDefaultRunLoopMode
+                                                 dequeue:YES]) {
+      [NSApp sendEvent:event];
+    }
+
+    NSWindow *win = controller.window;
+    win.delegate = nil;
+    win.toolbar.delegate = nil;
+    win.windowController = nil;
+    [win orderOut:nil];
+    [win close];
   }
 }

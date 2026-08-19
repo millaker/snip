@@ -1,29 +1,46 @@
-#include <CoreFoundation/CoreFoundation.h>
-#include <CoreGraphics/CoreGraphics.h>
-#include <ImageIO/ImageIO.h>
 #include <fmt/core.h>
 
-#include "annotation_engine.hh"
-#include "snip_view.hh"
+#include <argparse/argparse.hpp>
+#include <iostream>
+#include <string>
 
-int main() {
-  fmt::print(
-      "Starting snip session... Drag a rectangle with mouse (ESC to "
-      "cancel).\n");
-  CGImageRef cropped = SnipScreen();
+#include "daemon.hh"
+#include "pipeline.hh"
+#include "preferences.hh"
 
-  if (!cropped) {
-    fmt::print("Snip cancelled or failed.\n");
+int main(int argc, char* argv[]) {
+  argparse::ArgumentParser program("snip", "1.0.0");
+
+  program.add_description(
+      "A fast, lightweight macOS screenshot and annotation tool.\n"
+      "By default, snip runs in the background as a menu bar daemon.\n"
+      "Use -c / --capture to directly run the capture pipeline.");
+
+  program.add_argument("-c", "--capture")
+      .help("Run the screen capture and annotation pipeline directly")
+      .default_value(false)
+      .implicit_value(true);
+
+  program.add_argument("-d", "--dir")
+      .help("Directory to save screenshots (overrides default preference)")
+      .default_value(std::string{""});
+
+  try {
+    program.parse_args(argc, argv);
+  } catch (const std::exception& err) {
+    std::cerr << "Error: " << err.what() << "\n\n";
+    std::cerr << program;
     return 1;
   }
 
-  size_t width = CGImageGetWidth(cropped);
-  size_t height = CGImageGetHeight(cropped);
-  fmt::print("Cropped image: {}x{}\n", width, height);
+  std::string dirArg = program.get<std::string>("--dir");
+  if (!dirArg.empty()) {
+    SetSaveDirectoryOverride(dirArg);
+  }
 
-  fmt::print("Opening annotation engine...\n");
-  AnnotateImage(cropped);
-  CGImageRelease(cropped);
-
-  return 0;
+  if (program.get<bool>("--capture")) {
+    return RunCapturePipeline();
+  } else {
+    return RunDaemon();
+  }
 }

@@ -42,6 +42,10 @@ add_executable(
   src/screen_capture.mm
   src/snip_view.mm
   src/annotation_engine.mm
+  src/pipeline.cc
+  src/hotkey_manager.mm
+  src/preferences.mm
+  src/daemon.mm
 )
 
 target_compile_options(

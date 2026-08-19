@@ -3,25 +3,9 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import "screen_capture.hh"
 
-@interface SnipWindow : NSWindow
-@end
+@class SnipView;
 
-@implementation SnipWindow
-- (BOOL)canBecomeKeyWindow {
-  return YES;
-}
-- (BOOL)canBecomeMainWindow {
-  return YES;
-}
-- (BOOL)isMovable {
-  return NO;
-}
-- (BOOL)isMovableByWindowBackground {
-  return NO;
-}
-- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen {
-  return screen ? screen.frame : frameRect;
-}
+@interface SnipWindow : NSWindow
 @end
 
 @interface SnipView : NSView {
@@ -40,6 +24,52 @@
 - (instancetype)initWithFrame:(NSRect)frameRect
               backgroundImage:(CGImageRef)bgImage;
 - (void)finishSession;
+- (void)cancelSnip;
+@end
+
+@implementation SnipWindow
+- (BOOL)canBecomeKeyWindow {
+  return YES;
+}
+- (BOOL)canBecomeMainWindow {
+  return YES;
+}
+- (BOOL)isMovable {
+  return NO;
+}
+- (BOOL)isMovableByWindowBackground {
+  return NO;
+}
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen {
+  return screen ? screen.frame : frameRect;
+}
+
+- (void)keyDown:(NSEvent *)event {
+  if (event.keyCode == 53) {  // ESC
+    if ([self.contentView isKindOfClass:[SnipView class]]) {
+      [(SnipView *)self.contentView cancelSnip];
+      return;
+    }
+  }
+  [super keyDown:event];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  if (event.keyCode == 53) {  // ESC
+    if ([self.contentView isKindOfClass:[SnipView class]]) {
+      [(SnipView *)self.contentView cancelSnip];
+      return YES;
+    }
+  }
+  return [super performKeyEquivalent:event];
+}
+
+- (void)cancelOperation:(id)sender {
+  (void)sender;
+  if ([self.contentView isKindOfClass:[SnipView class]]) {
+    [(SnipView *)self.contentView cancelSnip];
+  }
+}
 @end
 
 @implementation SnipView
@@ -138,13 +168,34 @@
   [self finishSession];
 }
 
-- (void)keyDown:(NSEvent *)event {
-  if (event.keyCode == 53) {
+- (void)cancelSnip {
+  _isDragging = NO;
+  if (_croppedResult) {
+    CGImageRelease(_croppedResult);
     _croppedResult = nullptr;
-    [self finishSession];
+  }
+  _sessionFinished = YES;
+}
+
+- (void)keyDown:(NSEvent *)event {
+  if (event.keyCode == 53) {  // ESC
+    [self cancelSnip];
   } else {
     [super keyDown:event];
   }
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  if (event.keyCode == 53) {  // ESC
+    [self cancelSnip];
+    return YES;
+  }
+  return [super performKeyEquivalent:event];
+}
+
+- (void)cancelOperation:(id)sender {
+  (void)sender;
+  [self cancelSnip];
 }
 
 - (void)finishSession {
@@ -231,7 +282,10 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp activateIgnoringOtherApps:YES];
 
-    NSScreen *screen = [NSScreen screens].firstObject;
+    NSScreen *screen = [NSScreen mainScreen];
+    if (!screen) {
+      screen = [NSScreen screens].firstObject;
+    }
     if (!screen) {
       return nullptr;
     }
@@ -243,6 +297,7 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
                                         backing:NSBackingStoreBuffered
                                           defer:NO
                                          screen:screen];
+    [window setReleasedWhenClosed:NO];
 
     [window setLevel:NSScreenSaverWindowLevel];
     [window setOpaque:NO];
