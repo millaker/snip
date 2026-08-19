@@ -840,7 +840,6 @@ struct TextAnnotation : Annotation {
         return;
       }
       [self commitCurrentTextAnnotation];
-      return;
     }
     [self startTextEditingAtPoint:pt];
     return;
