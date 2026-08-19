@@ -31,6 +31,13 @@
 - (BOOL)canBecomeMainWindow {
   return YES;
 }
+- (void)setLevel:(NSWindowLevel)level {
+  (void)level;
+  [super setLevel:NSScreenSaverWindowLevel];
+}
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen {
+  return screen ? screen.frame : frameRect;
+}
 @end
 
 @implementation SnipView
@@ -274,10 +281,15 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
                                          screen:screen];
     [window setReleasedWhenClosed:NO];
     [window setFrame:screenRect display:YES];
-    [window setLevel:NSPopUpMenuWindowLevel];
+    [window setLevel:NSScreenSaverWindowLevel];
     [window setOpaque:NO];
     [window setBackgroundColor:[NSColor clearColor]];
     [window setHasShadow:NO];
+    [window setMovable:NO];
+    [window setMovableByWindowBackground:NO];
+    [window setMinSize:screenRect.size];
+    [window setMaxSize:screenRect.size];
+    [window setIgnoresMouseEvents:NO];
     [window setAcceptsMouseMovedEvents:YES];
     [window
         setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
@@ -292,8 +304,12 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
     [NSApp activateIgnoringOtherApps:YES];
     [window makeKeyAndOrderFront:nil];
     [window makeFirstResponder:view];
+    [window invalidateCursorRectsForView:view];
+    [[NSCursor crosshairCursor] push];
 
     NSModalResponse response = [NSApp runModalForWindow:window];
+
+    [NSCursor pop];
 
     CGImageRef result =
         (response == NSModalResponseOK) ? view.croppedResult : nullptr;

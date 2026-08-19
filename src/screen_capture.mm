@@ -77,6 +77,9 @@ CGImageRef CaptureFullScreen() {
 
     SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display
                                                       excludingWindows:@[]];
+    if (@available(macOS 14.2, *)) {
+      filter.includeMenuBar = YES;
+    }
 
     SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
 
