@@ -34,12 +34,14 @@ find_library(LIB_COREGRAPHICS CoreGraphics REQUIRED)
 find_library(LIB_CARBON Carbon REQUIRED)
 find_library(LIB_IMAGEIO ImageIO REQUIRED)
 find_library(LIB_SCREENCAPTUREKIT ScreenCaptureKit REQUIRED)
+find_library(LIB_UNIFORMTYPEIDENTIFIERS UniformTypeIdentifiers REQUIRED)
 
 add_executable(
   snip
   src/main.cc
   src/screen_capture.mm
   src/snip_view.mm
+  src/annotation_engine.mm
 )
 
 target_compile_options(
@@ -61,4 +63,5 @@ target_link_libraries(
     ${LIB_CARBON}
     ${LIB_IMAGEIO}
     ${LIB_SCREENCAPTUREKIT}
+    ${LIB_UNIFORMTYPEIDENTIFIERS}
 )
