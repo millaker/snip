@@ -42,7 +42,7 @@ add_executable(
   src/screen_capture.mm
   src/snip_view.mm
   src/annotation_engine.mm
-  src/pipeline.cc
+  src/pipeline.mm
   src/hotkey_manager.mm
   src/preferences.mm
   src/daemon.mm

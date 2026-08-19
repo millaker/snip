@@ -150,11 +150,14 @@ static BOOL AcquireSingleInstanceLock() {
 
   dispatch_async(dispatch_get_main_queue(), ^{
     CGImageRef cropped = SnipScreen();
-    if (cropped) {
-      AnnotateImage(cropped);
-      CGImageRelease(cropped);
+    if (!cropped) {
+      [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+      self->_isCapturing = NO;
+      return;
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
+    // AnnotateImage returns immediately; the session ends in this handler.
+    AnnotateImage(cropped, ^{
+      CGImageRelease(cropped);
       [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
       self->_isCapturing = NO;
     });

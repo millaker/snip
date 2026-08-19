@@ -224,7 +224,7 @@ struct TextAnnotation : Annotation {
 }
 
 - (BOOL)acceptsFirstResponder {
-  return YES;
+  return _activeTextView == nil;
 }
 
 - (BOOL)isEditingText {
@@ -263,12 +263,13 @@ struct TextAnnotation : Annotation {
   _textStartPoint = pt;
 
   NSFont *font = [NSFont boldSystemFontOfSize:22.0];
-  CGFloat initialHeight =
+  CGFloat singleLineHeight =
       ceil(font.ascender - font.descender + font.leading) + 4.0;
   CGFloat initialWidth = 140.0;
+  CGFloat topY = pt.y + singleLineHeight / 2.0;
 
   NSRect initialFrame =
-      NSMakeRect(pt.x, pt.y - initialHeight, initialWidth, initialHeight);
+      NSMakeRect(pt.x, topY - singleLineHeight, initialWidth, singleLineHeight);
 
   InlineAnnotationTextView *tv =
       [[InlineAnnotationTextView alloc] initWithFrame:initialFrame];
@@ -279,6 +280,10 @@ struct TextAnnotation : Annotation {
   tv.textColor = [NSColor redColor];
   tv.insertionPointColor = [NSColor redColor];
   tv.font = font;
+  tv.typingAttributes = @{
+    NSFontAttributeName : font,
+    NSForegroundColorAttributeName : [NSColor redColor]
+  };
   tv.textContainer.lineFragmentPadding = 0.0;
   tv.textContainerInset = NSZeroSize;
   tv.textContainer.widthTracksTextView = NO;
@@ -291,6 +296,7 @@ struct TextAnnotation : Annotation {
 
   _activeTextView = tv;
   [self addSubview:tv];
+  [tv setSelectedRange:NSMakeRange(0, 0)];
   if (self.window) {
     [self.window makeFirstResponder:tv];
   }
@@ -318,11 +324,13 @@ struct TextAnnotation : Annotation {
                          attributes:attrs];
 
   NSFont *font = [NSFont boldSystemFontOfSize:22.0];
-  CGFloat minH = ceil(font.ascender - font.descender + font.leading) + 4.0;
+  CGFloat singleLineHeight =
+      ceil(font.ascender - font.descender + font.leading) + 4.0;
   CGFloat w = fmax(ceil(textBounds.size.width) + 20.0, 140.0);
-  CGFloat h = fmax(ceil(textBounds.size.height) + 4.0, minH);
+  CGFloat h = fmax(ceil(textBounds.size.height) + 4.0, singleLineHeight);
+  CGFloat topY = _textStartPoint.y + singleLineHeight / 2.0;
 
-  NSRect newFrame = NSMakeRect(_textStartPoint.x, _textStartPoint.y - h, w, h);
+  NSRect newFrame = NSMakeRect(_textStartPoint.x, topY - h, w, h);
   [_activeTextView setFrame:newFrame];
 }
 
@@ -358,10 +366,13 @@ struct TextAnnotation : Annotation {
                               options:NSStringDrawingUsesLineFragmentOrigin |
                                       NSStringDrawingUsesFontLeading
                            attributes:attrs];
+    NSFont *font = [NSFont boldSystemFontOfSize:22.0];
+    CGFloat singleLineHeight =
+        ceil(font.ascender - font.descender + font.leading) + 4.0;
     CGFloat w = ceil(textBounds.size.width);
     CGFloat h = ceil(textBounds.size.height);
-    NSRect finalRect =
-        NSMakeRect(_textStartPoint.x, _textStartPoint.y - h, w, h);
+    CGFloat topY = _textStartPoint.y + singleLineHeight / 2.0;
+    NSRect finalRect = NSMakeRect(_textStartPoint.x, topY - h, w, h);
 
     auto ann = std::make_shared<TextAnnotation>(finalRect, rawText);
     _annotations.push_back(ann);
@@ -408,6 +419,7 @@ struct TextAnnotation : Annotation {
         return;
       }
       [self commitCurrentTextAnnotation];
+      return;
     }
     [self startTextEditingAtPoint:pt];
     return;
@@ -594,12 +606,16 @@ static NSString *const kToolbarItemRedo = @"ToolbarItemRedo";
 static NSString *const kToolbarItemSave = @"ToolbarItemSave";
 static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
 
+static NSMutableArray *gActiveAnnotationControllers = nil;
+
 @interface AnnotationWindowController
     : NSWindowController <NSToolbarDelegate, NSWindowDelegate>
 @property(nonatomic, strong) AnnotationCanvasView *canvasView;
 @property(nonatomic, assign) BOOL sessionFinished;
+@property(nonatomic, copy) void (^sessionCompletionHandler)(void);
 
 - (instancetype)initWithImage:(CGImageRef)image;
+- (void)finishSession;
 - (void)undoAction:(id)sender;
 - (void)redoAction:(id)sender;
 - (void)saveAction:(id)sender;
@@ -686,7 +702,9 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
 }
 @end
 
-@implementation AnnotationWindowController
+@implementation AnnotationWindowController {
+  BOOL _windowIsClosing;
+}
 
 - (instancetype)initWithImage:(CGImageRef)image {
   CGFloat imgW = (CGFloat)CGImageGetWidth(image);
@@ -767,17 +785,43 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
     }
 
     _sessionFinished = NO;
+    _windowIsClosing = NO;
   }
   return self;
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
   (void)notification;
-  _sessionFinished = YES;
+  _windowIsClosing = YES;
+  [self finishSession];
 }
 
 - (void)closeSession {
+  [self finishSession];
+}
+
+- (void)finishSession {
+  if (_sessionFinished) return;
   _sessionFinished = YES;
+
+  // Dropping the keep-alive below can release the last reference to us.
+  AnnotationWindowController *keepAlive = self;
+
+  NSWindow *win = self.window;
+  win.delegate = nil;
+  win.toolbar.delegate = nil;
+  if (!_windowIsClosing) {
+    [win orderOut:nil];
+    [win close];
+  }
+  win.windowController = nil;
+
+  void (^completion)(void) = self.sessionCompletionHandler;
+  self.sessionCompletionHandler = nil;
+  [gActiveAnnotationControllers removeObjectIdenticalTo:self];
+
+  if (completion) completion();
+  (void)keepAlive;
 }
 
 - (void)selectTool:(NSToolbarItem *)sender {
@@ -845,7 +889,7 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
     }
     CGImageRelease(finalImage);
   }
-  _sessionFinished = YES;
+  [self finishSession];
 }
 
 - (void)copyAction:(id)sender {
@@ -869,7 +913,7 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
     CGImageRelease(finalImage);
     fmt::print("Copied annotated screenshot to clipboard\n");
   }
-  _sessionFinished = YES;
+  [self finishSession];
 }
 
 #pragma mark - NSToolbarDelegate
@@ -996,8 +1040,11 @@ static NSString *const kToolbarItemCopy = @"ToolbarItemCopy";
 
 @end
 
-void AnnotateImage(CGImageRef image) {
-  if (!image) return;
+void AnnotateImage(CGImageRef image, void (^completion)(void)) {
+  if (!image) {
+    if (completion) completion();
+    return;
+  }
 
   @autoreleasepool {
     [NSApplication sharedApplication];
@@ -1006,31 +1053,14 @@ void AnnotateImage(CGImageRef image) {
 
     AnnotationWindowController *controller =
         [[AnnotationWindowController alloc] initWithImage:image];
+    controller.sessionCompletionHandler = completion;
+
+    if (!gActiveAnnotationControllers) {
+      gActiveAnnotationControllers = [NSMutableArray array];
+    }
+    [gActiveAnnotationControllers addObject:controller];
+
     [controller showWindow:nil];
     [controller.window makeKeyAndOrderFront:nil];
-
-    while (!controller.sessionFinished) {
-      NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                          untilDate:[NSDate distantFuture]
-                                             inMode:NSDefaultRunLoopMode
-                                            dequeue:YES];
-      if (event) {
-        [NSApp sendEvent:event];
-      }
-    }
-
-    while (NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                               untilDate:[NSDate distantPast]
-                                                  inMode:NSDefaultRunLoopMode
-                                                 dequeue:YES]) {
-      [NSApp sendEvent:event];
-    }
-
-    NSWindow *win = controller.window;
-    win.delegate = nil;
-    win.toolbar.delegate = nil;
-    win.windowController = nil;
-    [win orderOut:nil];
-    [win close];
   }
 }
