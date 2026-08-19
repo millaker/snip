@@ -7,6 +7,14 @@ NSString *const kSnipSaveDirectoryChangedNotification =
     @"SnipSaveDirectoryChangedNotification";
 
 static NSString *const kPrefSaveDirectoryKey = @"snip_save_directory";
+static NSString *const kPrefDrawThicknessKey = @"snip_draw_thickness";
+static NSString *const kPrefDrawColorKey = @"snip_draw_color";
+static NSString *const kPrefRectThicknessKey = @"snip_rect_thickness";
+static NSString *const kPrefRectColorKey = @"snip_rect_color";
+static NSString *const kPrefArrowThicknessKey = @"snip_arrow_thickness";
+static NSString *const kPrefArrowColorKey = @"snip_arrow_color";
+static NSString *const kPrefTextFontSizeKey = @"snip_text_font_size";
+static NSString *const kPrefTextColorKey = @"snip_text_color";
 static NSString *gSaveDirOverride = nil;
 
 void SetSaveDirectoryOverride(const std::string &dir) {
@@ -33,6 +41,48 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   return [NSHomeDirectory() stringByAppendingPathComponent:@"Desktop"];
 }
 
++ (NSString *)hexStringFromColor:(NSColor *)color {
+  if (!color) return @"#FF3B30";
+  NSColor *rgbColor =
+      [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+  if (!rgbColor) rgbColor = color;
+  CGFloat r = 0, g = 0, b = 0, a = 1.0;
+  @try {
+    [rgbColor getRed:&r green:&g blue:&b alpha:&a];
+  } @catch (NSException *exception) {
+    return @"#FF3B30";
+  }
+  return [NSString stringWithFormat:@"#%02X%02X%02X", (int)lround(r * 255.0),
+                                    (int)lround(g * 255.0),
+                                    (int)lround(b * 255.0)];
+}
+
++ (NSColor *)colorFromHexString:(NSString *)hexString {
+  if (!hexString || hexString.length == 0) {
+    return [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19 alpha:1.0];
+  }
+  NSString *clean = [hexString stringByReplacingOccurrencesOfString:@"#"
+                                                         withString:@""];
+  NSScanner *scanner = [NSScanner scannerWithString:clean];
+  unsigned int hexVal = 0;
+  if (![scanner scanHexInt:&hexVal]) {
+    return [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19 alpha:1.0];
+  }
+  if (clean.length == 6) {
+    CGFloat r = ((hexVal >> 16) & 0xFF) / 255.0;
+    CGFloat g = ((hexVal >> 8) & 0xFF) / 255.0;
+    CGFloat b = (hexVal & 0xFF) / 255.0;
+    return [NSColor colorWithSRGBRed:r green:g blue:b alpha:1.0];
+  } else if (clean.length == 8) {
+    CGFloat r = ((hexVal >> 24) & 0xFF) / 255.0;
+    CGFloat g = ((hexVal >> 16) & 0xFF) / 255.0;
+    CGFloat b = ((hexVal >> 8) & 0xFF) / 255.0;
+    CGFloat a = (hexVal & 0xFF) / 255.0;
+    return [NSColor colorWithSRGBRed:r green:g blue:b alpha:a];
+  }
+  return [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19 alpha:1.0];
+}
+
 - (instancetype)init {
   self = [super init];
   if (self) {
@@ -49,11 +99,59 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   } else {
     _saveDirectory = [[PreferencesManager defaultSaveDirectory] copy];
   }
+
+  double drawThick = [defaults doubleForKey:kPrefDrawThicknessKey];
+  _drawThickness =
+      (drawThick >= 1.0 && drawThick <= 30.0) ? (CGFloat)drawThick : 4.0;
+  NSString *drawColorHex = [defaults stringForKey:kPrefDrawColorKey];
+  _drawColor = drawColorHex
+                   ? [PreferencesManager colorFromHexString:drawColorHex]
+                   : [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19
+                                         alpha:1.0];
+
+  double rectThick = [defaults doubleForKey:kPrefRectThicknessKey];
+  _rectThickness =
+      (rectThick >= 1.0 && rectThick <= 30.0) ? (CGFloat)rectThick : 4.0;
+  NSString *rectColorHex = [defaults stringForKey:kPrefRectColorKey];
+  _rectColor = rectColorHex
+                   ? [PreferencesManager colorFromHexString:rectColorHex]
+                   : [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19
+                                         alpha:1.0];
+
+  double arrowThick = [defaults doubleForKey:kPrefArrowThicknessKey];
+  _arrowThickness =
+      (arrowThick >= 1.0 && arrowThick <= 30.0) ? (CGFloat)arrowThick : 4.0;
+  NSString *arrowColorHex = [defaults stringForKey:kPrefArrowColorKey];
+  _arrowColor = arrowColorHex
+                    ? [PreferencesManager colorFromHexString:arrowColorHex]
+                    : [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19
+                                          alpha:1.0];
+
+  double textFontSz = [defaults doubleForKey:kPrefTextFontSizeKey];
+  _textFontSize =
+      (textFontSz >= 12.0 && textFontSz <= 72.0) ? (CGFloat)textFontSz : 22.0;
+  NSString *textColorHex = [defaults stringForKey:kPrefTextColorKey];
+  _textColor = textColorHex
+                   ? [PreferencesManager colorFromHexString:textColorHex]
+                   : [NSColor colorWithSRGBRed:1.00 green:0.23 blue:0.19
+                                         alpha:1.0];
 }
 
 - (void)savePreferences {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   [defaults setObject:_saveDirectory forKey:kPrefSaveDirectoryKey];
+  [defaults setDouble:_drawThickness forKey:kPrefDrawThicknessKey];
+  [defaults setObject:[PreferencesManager hexStringFromColor:_drawColor]
+               forKey:kPrefDrawColorKey];
+  [defaults setDouble:_rectThickness forKey:kPrefRectThicknessKey];
+  [defaults setObject:[PreferencesManager hexStringFromColor:_rectColor]
+               forKey:kPrefRectColorKey];
+  [defaults setDouble:_arrowThickness forKey:kPrefArrowThicknessKey];
+  [defaults setObject:[PreferencesManager hexStringFromColor:_arrowColor]
+               forKey:kPrefArrowColorKey];
+  [defaults setDouble:_textFontSize forKey:kPrefTextFontSizeKey];
+  [defaults setObject:[PreferencesManager hexStringFromColor:_textColor]
+               forKey:kPrefTextColorKey];
   [defaults synchronize];
 }
 
@@ -63,6 +161,46 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   [[NSNotificationCenter defaultCenter]
       postNotificationName:kSnipSaveDirectoryChangedNotification
                     object:nil];
+}
+
+- (void)setDrawThickness:(CGFloat)drawThickness {
+  _drawThickness = fmax(1.0, fmin(drawThickness, 30.0));
+  [self savePreferences];
+}
+
+- (void)setDrawColor:(NSColor *)drawColor {
+  _drawColor = drawColor;
+  [self savePreferences];
+}
+
+- (void)setRectThickness:(CGFloat)rectThickness {
+  _rectThickness = fmax(1.0, fmin(rectThickness, 30.0));
+  [self savePreferences];
+}
+
+- (void)setRectColor:(NSColor *)rectColor {
+  _rectColor = rectColor;
+  [self savePreferences];
+}
+
+- (void)setArrowThickness:(CGFloat)arrowThickness {
+  _arrowThickness = fmax(1.0, fmin(arrowThickness, 30.0));
+  [self savePreferences];
+}
+
+- (void)setArrowColor:(NSColor *)arrowColor {
+  _arrowColor = arrowColor;
+  [self savePreferences];
+}
+
+- (void)setTextFontSize:(CGFloat)textFontSize {
+  _textFontSize = fmax(12.0, fmin(textFontSize, 72.0));
+  [self savePreferences];
+}
+
+- (void)setTextColor:(NSColor *)textColor {
+  _textColor = textColor;
+  [self savePreferences];
 }
 
 - (void)resetSaveDirectoryToDefault {

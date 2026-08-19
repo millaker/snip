@@ -13,8 +13,22 @@ extern NSString* const kSnipSaveDirectoryChangedNotification;
 @property(nonatomic, readonly) NSString* resolvedSaveDirectory;
 @property(nonatomic, readonly) NSString* displaySaveDirectory;
 
+@property(nonatomic, assign) CGFloat drawThickness;
+@property(nonatomic, strong) NSColor* drawColor;
+
+@property(nonatomic, assign) CGFloat rectThickness;
+@property(nonatomic, strong) NSColor* rectColor;
+
+@property(nonatomic, assign) CGFloat arrowThickness;
+@property(nonatomic, strong) NSColor* arrowColor;
+
+@property(nonatomic, assign) CGFloat textFontSize;
+@property(nonatomic, strong) NSColor* textColor;
+
 + (instancetype)sharedManager;
 + (NSString*)defaultSaveDirectory;
++ (NSString*)hexStringFromColor:(NSColor*)color;
++ (NSColor*)colorFromHexString:(NSString*)hexString;
 
 - (void)loadPreferences;
 - (void)savePreferences;
