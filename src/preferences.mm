@@ -1,4 +1,5 @@
 #import "preferences.hh"
+#import <ServiceManagement/ServiceManagement.h>
 #import "hotkey_manager.hh"
 
 NSString *const kSnipHotkeyChangedNotification =
@@ -227,6 +228,38 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   return dir;
 }
 
+- (BOOL)isStartAtLoginEnabled {
+  if (@available(macOS 13.0, *)) {
+    SMAppServiceStatus status = [SMAppService mainAppService].status;
+    return (status == SMAppServiceStatusEnabled);
+  }
+  return NO;
+}
+
+- (BOOL)setStartAtLogin:(BOOL)enabled error:(NSError **)outError {
+  if (@available(macOS 13.0, *)) {
+    SMAppService *service = [SMAppService mainAppService];
+    if (enabled) {
+      if (service.status == SMAppServiceStatusEnabled) {
+        return YES;
+      }
+      return [service registerAndReturnError:outError];
+    } else {
+      if (service.status == SMAppServiceStatusNotRegistered) {
+        return YES;
+      }
+      return [service unregisterAndReturnError:outError];
+    }
+  }
+  if (outError) {
+    *outError = [NSError errorWithDomain:@"com.jacob.snip" code:-1 userInfo:@{
+      NSLocalizedDescriptionKey :
+          @"Start at login requires macOS 13.0 or later."
+    }];
+  }
+  return NO;
+}
+
 @end
 
 @interface ShortcutRecorderControl : NSView {
@@ -400,6 +433,7 @@ void SetSaveDirectoryOverride(const std::string &dir) {
 @interface PreferencesWindowController () <NSWindowDelegate> {
   ShortcutRecorderControl *_recorderControl;
   NSTextField *_pathField;
+  NSButton *_startAtLoginCheckbox;
 }
 @end
 
@@ -414,7 +448,7 @@ void SetSaveDirectoryOverride(const std::string &dir) {
 }
 
 - (instancetype)init {
-  NSRect frame = NSMakeRect(0, 0, 460, 270);
+  NSRect frame = NSMakeRect(0, 0, 460, 340);
   NSWindow *window = [[NSWindow alloc]
       initWithContentRect:frame
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
@@ -454,7 +488,7 @@ void SetSaveDirectoryOverride(const std::string &dir) {
       [NSTextField labelWithString:@"Global Capture Shortcut"];
   shortcutTitleLabel.font = [NSFont systemFontOfSize:13
                                               weight:NSFontWeightBold];
-  shortcutTitleLabel.frame = NSMakeRect(24, 226, 412, 20);
+  shortcutTitleLabel.frame = NSMakeRect(24, 296, 412, 20);
   [contentView addSubview:shortcutTitleLabel];
 
   NSTextField *shortcutDescLabel = [NSTextField
@@ -462,30 +496,30 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   shortcutDescLabel.font = [NSFont systemFontOfSize:11
                                              weight:NSFontWeightRegular];
   shortcutDescLabel.textColor = [NSColor secondaryLabelColor];
-  shortcutDescLabel.frame = NSMakeRect(24, 206, 412, 16);
+  shortcutDescLabel.frame = NSMakeRect(24, 276, 412, 16);
   [contentView addSubview:shortcutDescLabel];
 
   _recorderControl = [[ShortcutRecorderControl alloc]
-      initWithFrame:NSMakeRect(24, 162, 250, 36)];
+      initWithFrame:NSMakeRect(24, 232, 250, 36)];
   [contentView addSubview:_recorderControl];
 
   NSButton *resetShortcutBtn =
       [NSButton buttonWithTitle:@"Reset Shortcut" target:self
                          action:@selector(resetShortcut:)];
   resetShortcutBtn.bezelStyle = NSBezelStyleRounded;
-  resetShortcutBtn.frame = NSMakeRect(284, 164, 150, 30);
+  resetShortcutBtn.frame = NSMakeRect(284, 234, 150, 30);
   [contentView addSubview:resetShortcutBtn];
 
-  // Separator
-  NSBox *separator = [[NSBox alloc] initWithFrame:NSMakeRect(24, 142, 412, 1)];
-  separator.boxType = NSBoxSeparator;
-  [contentView addSubview:separator];
+  // Separator 1
+  NSBox *separator1 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 214, 412, 1)];
+  separator1.boxType = NSBoxSeparator;
+  [contentView addSubview:separator1];
 
   // 2. Save Location Section
   NSTextField *saveTitleLabel =
       [NSTextField labelWithString:@"Default Save Location"];
   saveTitleLabel.font = [NSFont systemFontOfSize:13 weight:NSFontWeightBold];
-  saveTitleLabel.frame = NSMakeRect(24, 110, 412, 20);
+  saveTitleLabel.frame = NSMakeRect(24, 182, 412, 20);
   [contentView addSubview:saveTitleLabel];
 
   _pathField =
@@ -494,14 +528,14 @@ void SetSaveDirectoryOverride(const std::string &dir) {
   _pathField.editable = NO;
   _pathField.selectable = YES;
   _pathField.font = [NSFont systemFontOfSize:12];
-  _pathField.frame = NSMakeRect(24, 76, 310, 26);
+  _pathField.frame = NSMakeRect(24, 148, 310, 26);
   _pathField.lineBreakMode = NSLineBreakByTruncatingMiddle;
   [contentView addSubview:_pathField];
 
   NSButton *chooseBtn = [NSButton buttonWithTitle:@"Choose..." target:self
                                            action:@selector(chooseDirectory:)];
   chooseBtn.bezelStyle = NSBezelStyleRounded;
-  chooseBtn.frame = NSMakeRect(340, 74, 94, 30);
+  chooseBtn.frame = NSMakeRect(340, 146, 94, 30);
   [contentView addSubview:chooseBtn];
 
   NSTextField *saveFootnote = [NSTextField
@@ -509,8 +543,57 @@ void SetSaveDirectoryOverride(const std::string &dir) {
                       @"saved."];
   saveFootnote.font = [NSFont systemFontOfSize:11 weight:NSFontWeightRegular];
   saveFootnote.textColor = [NSColor tertiaryLabelColor];
-  saveFootnote.frame = NSMakeRect(24, 48, 412, 18);
+  saveFootnote.frame = NSMakeRect(24, 124, 412, 18);
   [contentView addSubview:saveFootnote];
+
+  // Separator 2
+  NSBox *separator2 = [[NSBox alloc] initWithFrame:NSMakeRect(24, 106, 412, 1)];
+  separator2.boxType = NSBoxSeparator;
+  [contentView addSubview:separator2];
+
+  // 3. General / Startup Section
+  NSTextField *generalTitleLabel = [NSTextField labelWithString:@"General"];
+  generalTitleLabel.font = [NSFont systemFontOfSize:13 weight:NSFontWeightBold];
+  generalTitleLabel.frame = NSMakeRect(24, 74, 412, 20);
+  [contentView addSubview:generalTitleLabel];
+
+  _startAtLoginCheckbox =
+      [NSButton checkboxWithTitle:@"Launch Snip at login" target:self
+                           action:@selector(toggleStartAtLogin:)];
+  _startAtLoginCheckbox.frame = NSMakeRect(24, 46, 412, 22);
+  _startAtLoginCheckbox.state =
+      [[PreferencesManager sharedManager] isStartAtLoginEnabled]
+          ? NSControlStateValueOn
+          : NSControlStateValueOff;
+  [contentView addSubview:_startAtLoginCheckbox];
+
+  NSTextField *loginFootnote = [NSTextField
+      labelWithString:
+          @"Automatically start Snip in the menu bar when you log in."];
+  loginFootnote.font = [NSFont systemFontOfSize:11 weight:NSFontWeightRegular];
+  loginFootnote.textColor = [NSColor tertiaryLabelColor];
+  loginFootnote.frame = NSMakeRect(24, 22, 412, 18);
+  [contentView addSubview:loginFootnote];
+}
+
+- (void)toggleStartAtLogin:(id)sender {
+  NSButton *checkbox = (NSButton *)sender;
+  BOOL enable = (checkbox.state == NSControlStateValueOn);
+  NSError *error = nil;
+  BOOL success = [[PreferencesManager sharedManager] setStartAtLogin:enable
+                                                               error:&error];
+  if (!success) {
+    checkbox.state = [[PreferencesManager sharedManager] isStartAtLoginEnabled]
+                         ? NSControlStateValueOn
+                         : NSControlStateValueOff;
+    if (error) {
+      NSAlert *alert = [[NSAlert alloc] init];
+      alert.messageText = @"Failed to update Login Items";
+      alert.informativeText = error.localizedDescription;
+      [alert addButtonWithTitle:@"OK"];
+      [alert beginSheetModalForWindow:self.window completionHandler:nil];
+    }
+  }
 }
 
 - (void)resetShortcut:(id)sender {
@@ -548,6 +631,10 @@ void SetSaveDirectoryOverride(const std::string &dir) {
 - (void)updateUI {
   _pathField.stringValue =
       [PreferencesManager sharedManager].displaySaveDirectory;
+  _startAtLoginCheckbox.state =
+      [[PreferencesManager sharedManager] isStartAtLoginEnabled]
+          ? NSControlStateValueOn
+          : NSControlStateValueOff;
   [_recorderControl setNeedsDisplay:YES];
 }
 

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(snip LANGUAGES CXX OBJCXX)
+project(
+  snip
+  VERSION 0.99.0
+  LANGUAGES CXX OBJCXX
+)
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE
@@ -21,12 +25,16 @@ CPMAddPackage(
   NAME fmt
   GITHUB_REPOSITORY fmtlib/fmt
   GIT_TAG 11.1.4
+  OPTIONS
+    "FMT_INSTALL OFF"
 )
 
 CPMAddPackage(
   NAME argparse
   GITHUB_REPOSITORY p-ranav/argparse
   GIT_TAG v3.1
+  OPTIONS
+    "ARGPARSE_INSTALL OFF"
 )
 
 find_library(LIB_COCOA Cocoa REQUIRED)
@@ -35,10 +43,12 @@ find_library(LIB_CARBON Carbon REQUIRED)
 find_library(LIB_IMAGEIO ImageIO REQUIRED)
 find_library(LIB_SCREENCAPTUREKIT ScreenCaptureKit REQUIRED)
 find_library(LIB_UNIFORMTYPEIDENTIFIERS UniformTypeIdentifiers REQUIRED)
+find_library(LIB_SERVICEMANAGEMENT ServiceManagement REQUIRED)
 
 add_executable(
   snip
-  src/main.cc
+  MACOSX_BUNDLE
+  src/main.mm
   src/screen_capture.mm
   src/snip_view.mm
   src/annotation_engine.mm
@@ -46,6 +56,23 @@ add_executable(
   src/hotkey_manager.mm
   src/preferences.mm
   src/daemon.mm
+)
+
+set_target_properties(
+  snip
+  PROPERTIES
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in"
+    MACOSX_BUNDLE_BUNDLE_NAME "Snip"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "com.millaker.snip"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+)
+
+target_compile_definitions(
+  snip
+  PRIVATE
+    SNIP_VERSION="${PROJECT_VERSION}"
 )
 
 target_compile_options(
@@ -68,4 +95,25 @@ target_link_libraries(
     ${LIB_IMAGEIO}
     ${LIB_SCREENCAPTUREKIT}
     ${LIB_UNIFORMTYPEIDENTIFIERS}
+    ${LIB_SERVICEMANAGEMENT}
 )
+
+# Ad-hoc code signing post-build
+find_program(CODESIGN_EXE codesign)
+if(CODESIGN_EXE)
+  add_custom_command(
+    TARGET snip
+    POST_BUILD
+    COMMAND ${CODESIGN_EXE} --force --deep -s - "$<TARGET_BUNDLE_DIR:snip>"
+    COMMENT "Ad-hoc code signing $<TARGET_BUNDLE_DIR:snip>"
+  )
+endif()
+
+# Packaging
+install(TARGETS snip BUNDLE DESTINATION .)
+set(CPACK_GENERATOR "DragNDrop")
+set(CPACK_PACKAGE_NAME "Snip")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}-macOS")
+set(CPACK_DMG_VOLUME_NAME "Snip")
+include(CPack)

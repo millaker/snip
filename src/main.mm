@@ -8,8 +8,12 @@
 #include "pipeline.hh"
 #include "preferences.hh"
 
+#ifndef SNIP_VERSION
+#define SNIP_VERSION "1.0.0"
+#endif
+
 int main(int argc, char* argv[]) {
-  argparse::ArgumentParser program("snip", "1.0.0");
+  argparse::ArgumentParser program("snip", SNIP_VERSION);
 
   program.add_description(
       "A fast, lightweight macOS screenshot and annotation tool.\n"

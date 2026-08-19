@@ -25,6 +25,8 @@ extern NSString* const kSnipSaveDirectoryChangedNotification;
 @property(nonatomic, assign) CGFloat textFontSize;
 @property(nonatomic, strong) NSColor* textColor;
 
+@property(nonatomic, readonly) BOOL isStartAtLoginEnabled;
+
 + (instancetype)sharedManager;
 + (NSString*)defaultSaveDirectory;
 + (NSString*)hexStringFromColor:(NSColor*)color;
@@ -33,6 +35,7 @@ extern NSString* const kSnipSaveDirectoryChangedNotification;
 - (void)loadPreferences;
 - (void)savePreferences;
 - (void)resetSaveDirectoryToDefault;
+- (BOOL)setStartAtLogin:(BOOL)enabled error:(NSError**)outError;
 
 @end
 
