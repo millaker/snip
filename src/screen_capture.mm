@@ -34,26 +34,51 @@ CGImageRef CaptureFullScreen() {
       return;
     }
 
-    SCDisplay *display = content.displays.firstObject;
-    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display
-                                                      excludingWindows:@[]];
-
-    SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
-
-    CGFloat scaleFactor = 1.0;
+    NSPoint mouseLoc = [NSEvent mouseLocation];
+    NSScreen *targetScreen = nil;
     for (NSScreen *screen in [NSScreen screens]) {
-      NSNumber *screenNum = screen.deviceDescription[@"NSScreenNumber"];
-      if (screenNum && screenNum.unsignedIntValue == display.displayID) {
-        scaleFactor = screen.backingScaleFactor;
+      if (NSPointInRect(mouseLoc, screen.frame)) {
+        targetScreen = screen;
         break;
       }
     }
-    if (scaleFactor <= 1.0 && [NSScreen mainScreen]) {
-      scaleFactor = [NSScreen mainScreen].backingScaleFactor;
+    if (!targetScreen) {
+      targetScreen = [NSScreen mainScreen];
+    }
+    if (!targetScreen) {
+      targetScreen = [NSScreen screens].firstObject;
+    }
+
+    CGDirectDisplayID targetDisplayID = 0;
+    CGFloat scaleFactor = 1.0;
+    if (targetScreen) {
+      NSNumber *screenNum = targetScreen.deviceDescription[@"NSScreenNumber"];
+      if (screenNum) {
+        targetDisplayID = (CGDirectDisplayID)[screenNum unsignedIntValue];
+      }
+      scaleFactor = targetScreen.backingScaleFactor;
     }
     if (scaleFactor <= 0.0) {
       scaleFactor = 2.0;
     }
+
+    SCDisplay *display = nil;
+    if (targetDisplayID != 0) {
+      for (SCDisplay *d in content.displays) {
+        if (d.displayID == targetDisplayID) {
+          display = d;
+          break;
+        }
+      }
+    }
+    if (!display) {
+      display = content.displays.firstObject;
+    }
+
+    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:display
+                                                      excludingWindows:@[]];
+
+    SCStreamConfiguration *config = [[SCStreamConfiguration alloc] init];
 
     config.width = (size_t)round(display.width * scaleFactor);
     config.height = (size_t)round(display.height * scaleFactor);

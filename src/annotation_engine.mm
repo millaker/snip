@@ -628,6 +628,11 @@ struct TextAnnotation : Annotation {
   }
 }
 
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  (void)event;
+  return YES;
+}
+
 - (BOOL)acceptsFirstResponder {
   return _activeTextView == nil;
 }

@@ -15,15 +15,12 @@
   NSPoint _currentPoint;
   NSRect _selectionRect;
   CGImageRef _croppedResult;
-  BOOL _sessionFinished;
 }
 
 @property(nonatomic, readonly) CGImageRef croppedResult;
-@property(nonatomic, readonly) BOOL sessionFinished;
 
 - (instancetype)initWithFrame:(NSRect)frameRect
               backgroundImage:(CGImageRef)bgImage;
-- (void)finishSession;
 - (void)cancelSnip;
 @end
 
@@ -34,48 +31,11 @@
 - (BOOL)canBecomeMainWindow {
   return YES;
 }
-- (BOOL)isMovable {
-  return NO;
-}
-- (BOOL)isMovableByWindowBackground {
-  return NO;
-}
-- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen *)screen {
-  return screen ? screen.frame : frameRect;
-}
-
-- (void)keyDown:(NSEvent *)event {
-  if (event.keyCode == 53) {  // ESC
-    if ([self.contentView isKindOfClass:[SnipView class]]) {
-      [(SnipView *)self.contentView cancelSnip];
-      return;
-    }
-  }
-  [super keyDown:event];
-}
-
-- (BOOL)performKeyEquivalent:(NSEvent *)event {
-  if (event.keyCode == 53) {  // ESC
-    if ([self.contentView isKindOfClass:[SnipView class]]) {
-      [(SnipView *)self.contentView cancelSnip];
-      return YES;
-    }
-  }
-  return [super performKeyEquivalent:event];
-}
-
-- (void)cancelOperation:(id)sender {
-  (void)sender;
-  if ([self.contentView isKindOfClass:[SnipView class]]) {
-    [(SnipView *)self.contentView cancelSnip];
-  }
-}
 @end
 
 @implementation SnipView
 
 @synthesize croppedResult = _croppedResult;
-@synthesize sessionFinished = _sessionFinished;
 
 - (instancetype)initWithFrame:(NSRect)frameRect
               backgroundImage:(CGImageRef)bgImage {
@@ -90,7 +50,6 @@
     _currentPoint = NSZeroPoint;
     _selectionRect = NSZeroRect;
     _croppedResult = nullptr;
-    _sessionFinished = NO;
   }
   return self;
 }
@@ -100,11 +59,17 @@
   _backgroundImage = nullptr;
 }
 
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+  (void)event;
+  return YES;
+}
+
 - (BOOL)acceptsFirstResponder {
   return YES;
 }
 
 - (void)resetCursorRects {
+  [super resetCursorRects];
   [self addCursorRect:self.bounds cursor:[NSCursor crosshairCursor]];
 }
 
@@ -137,7 +102,7 @@
   _selectionRect = NSIntersectionRect(NSMakeRect(x, y, w, h), self.bounds);
   _isDragging = NO;
 
-  if (_selectionRect.size.width > 2 && _selectionRect.size.height > 2) {
+  if (_selectionRect.size.width > 2.0 && _selectionRect.size.height > 2.0) {
     size_t imgWidth = CGImageGetWidth(_backgroundImage);
     size_t imgHeight = CGImageGetHeight(_backgroundImage);
     CGFloat viewWidth = self.bounds.size.width;
@@ -163,9 +128,18 @@
       _croppedResult =
           CGImageCreateWithImageInRect(_backgroundImage, cropPixelRect);
     }
+
+    if (_croppedResult) {
+      [NSApp stopModalWithCode:NSModalResponseOK];
+      return;
+    }
   }
 
-  [self finishSession];
+  // If the user just clicked without dragging (or dragged <= 2px),
+  // do not finish or cancel the session. Reset the selection and let the user
+  // try again.
+  _selectionRect = NSZeroRect;
+  [self setNeedsDisplay:YES];
 }
 
 - (void)cancelSnip {
@@ -174,7 +148,7 @@
     CGImageRelease(_croppedResult);
     _croppedResult = nullptr;
   }
-  _sessionFinished = YES;
+  [NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
 - (void)keyDown:(NSEvent *)event {
@@ -196,10 +170,6 @@
 - (void)cancelOperation:(id)sender {
   (void)sender;
   [self cancelSnip];
-}
-
-- (void)finishSession {
-  _sessionFinished = YES;
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -279,12 +249,17 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
 
   @autoreleasepool {
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-    [NSApp activateIgnoringOtherApps:YES];
 
-    NSScreen *screen = [NSScreen mainScreen];
+    NSPoint mouseLoc = [NSEvent mouseLocation];
+    NSScreen *screen = nil;
+    for (NSScreen *s in [NSScreen screens]) {
+      if (NSPointInRect(mouseLoc, s.frame)) {
+        screen = s;
+        break;
+      }
+    }
     if (!screen) {
-      screen = [NSScreen screens].firstObject;
+      screen = [NSScreen mainScreen] ?: [NSScreen screens].firstObject;
     }
     if (!screen) {
       return nullptr;
@@ -298,38 +273,34 @@ CGImageRef SnipArea(CGImageRef backgroundImage) {
                                           defer:NO
                                          screen:screen];
     [window setReleasedWhenClosed:NO];
-
-    [window setLevel:NSScreenSaverWindowLevel];
+    [window setFrame:screenRect display:YES];
+    [window setLevel:NSPopUpMenuWindowLevel];
     [window setOpaque:NO];
     [window setBackgroundColor:[NSColor clearColor]];
     [window setHasShadow:NO];
-    [window setMovable:NO];
-    [window setMovableByWindowBackground:NO];
-    [window setMinSize:screenRect.size];
-    [window setMaxSize:screenRect.size];
-    [window setIgnoresMouseEvents:NO];
     [window setAcceptsMouseMovedEvents:YES];
     [window
         setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
                               NSWindowCollectionBehaviorFullScreenAuxiliary];
 
-    SnipView *view = [[SnipView alloc] initWithFrame:screenRect
-                                     backgroundImage:backgroundImage];
+    SnipView *view =
+        [[SnipView alloc] initWithFrame:NSMakeRect(0, 0, screenRect.size.width,
+                                                   screenRect.size.height)
+                        backgroundImage:backgroundImage];
     [window setContentView:view];
+
+    [NSApp activateIgnoringOtherApps:YES];
     [window makeKeyAndOrderFront:nil];
     [window makeFirstResponder:view];
 
-    while (!view.sessionFinished) {
-      NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny
-                                          untilDate:[NSDate distantFuture]
-                                             inMode:NSDefaultRunLoopMode
-                                            dequeue:YES];
-      if (event) {
-        [NSApp sendEvent:event];
-      }
+    NSModalResponse response = [NSApp runModalForWindow:window];
+
+    CGImageRef result =
+        (response == NSModalResponseOK) ? view.croppedResult : nullptr;
+    if (!result && view.croppedResult) {
+      CGImageRelease(view.croppedResult);
     }
 
-    CGImageRef result = view.croppedResult;
     [window orderOut:nil];
     [window close];
 
