@@ -78,18 +78,31 @@ static BOOL AcquireSingleInstanceLock() {
   _statusItem = [[NSStatusBar systemStatusBar]
       statusItemWithLength:NSSquareStatusItemLength];
 
-  NSImage *icon = nil;
-  if (@available(macOS 11.0, *)) {
+  NSImage *icon = [NSImage imageNamed:@"StatusBarIcon"];
+  if (!icon) {
+    NSString *iconPath =
+        [[NSBundle mainBundle] pathForImageResource:@"StatusBarIcon"];
+    if (iconPath) {
+      icon = [[NSImage alloc] initWithContentsOfFile:iconPath];
+    }
+  }
+
+  if (icon) {
+    [icon setSize:NSMakeSize(18.0, 18.0)];
+    [icon setTemplate:YES];
+  } else if (@available(macOS 11.0, *)) {
     icon = [NSImage imageWithSystemSymbolName:@"camera.viewfinder"
                      accessibilityDescription:@"Snip"];
     if (!icon) {
       icon = [NSImage imageWithSystemSymbolName:@"crop"
                        accessibilityDescription:@"Snip"];
     }
+    if (icon) {
+      [icon setTemplate:YES];
+    }
   }
 
   if (icon) {
-    [icon setTemplate:YES];
     _statusItem.button.image = icon;
     _statusItem.button.imagePosition = NSImageOnly;
   } else {

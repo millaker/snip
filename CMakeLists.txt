@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(
   snip
-  VERSION 0.99.0
+  VERSION 1.0.0
   LANGUAGES CXX OBJCXX
 )
 
@@ -45,6 +45,17 @@ find_library(LIB_SCREENCAPTUREKIT ScreenCaptureKit REQUIRED)
 find_library(LIB_UNIFORMTYPEIDENTIFIERS UniformTypeIdentifiers REQUIRED)
 find_library(LIB_SERVICEMANAGEMENT ServiceManagement REQUIRED)
 
+set(APP_RESOURCES
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/AppIcon.icns"
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/StatusBarIcon.png"
+  "${CMAKE_CURRENT_SOURCE_DIR}/resources/StatusBarIcon@2x.png"
+)
+set_source_files_properties(
+  ${APP_RESOURCES}
+  PROPERTIES
+    MACOSX_PACKAGE_LOCATION "Resources"
+)
+
 add_executable(
   snip
   MACOSX_BUNDLE
@@ -56,6 +67,7 @@ add_executable(
   src/hotkey_manager.mm
   src/preferences.mm
   src/daemon.mm
+  ${APP_RESOURCES}
 )
 
 set_target_properties(
@@ -64,6 +76,7 @@ set_target_properties(
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in"
     MACOSX_BUNDLE_BUNDLE_NAME "Snip"
+    MACOSX_BUNDLE_ICON_FILE "AppIcon.icns"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.millaker.snip"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
@@ -116,4 +129,5 @@ set(CPACK_PACKAGE_NAME "Snip")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}-macOS")
 set(CPACK_DMG_VOLUME_NAME "Snip")
+set(CPACK_PACKAGE_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/AppIcon.icns")
 include(CPack)
